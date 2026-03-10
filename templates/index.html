@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual Defect Detection AI</title>
+    <!-- Link to the CSS file -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="main-container">
+        <div class="app-card">
+            
+            <header class="card-header">
+                <h1>AI Defect Detection System</h1>
+                <p class="subtitle">Upload a product image to verify manufacturing quality</p>
+            </header>
+            
+            <div class="upload-area" id="uploadArea">
+                <form id="uploadForm">
+                    <div class="file-input-wrapper">
+                        <input type="file" id="imageInput" name="file" accept="image/png, image/jpeg, image/jpg" required>
+                        <div class="upload-placeholder" id="uploadPlaceholder">
+                            <div class="upload-icon">
+                                <!-- Minimal SVG upload icon -->
+                                <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                            </div>
+                            <span class="upload-text">Click to choose image or drag & drop</span>
+                        </div>
+                    </div>
+
+                    <!-- Hidden by default until image is selected -->
+                    <div id="previewContainer" class="preview-container hidden">
+                        <img id="imagePreview" src="" alt="Selected product">
+                    </div>
+                    
+                    <button type="submit" id="analyzeBtn" class="primary-btn" disabled>Analyze Image</button>
+                </form>
+            </div>
+
+            <!-- Loading Spinner -->
+            <div id="loadingIndicator" class="loading-indicator hidden">
+                <div class="spinner"></div>
+                <p>AI is analyzing the product...</p>
+            </div>
+
+            <!-- Result Card -->
+            <div id="resultBox" class="result-box hidden">
+                <h3>Analysis Report</h3>
+                
+                <div class="metrics">
+                    <div class="metric-item">
+                        <span class="metric-label">Status</span>
+                        <div id="predictionResult" class="metric-value"></div>
+                    </div>
+                    <div class="metric-item">
+                        <span class="metric-label">Confidence</span>
+                        <div id="confidenceScore" class="metric-value"></div>
+                    </div>
+                </div>
+
+                <div id="errorAlert" class="error-alert hidden"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const imageInput = document.getElementById('imageInput');
+        const uploadPlaceholder = document.getElementById('uploadPlaceholder');
+        const previewContainer = document.getElementById('previewContainer');
+        const imagePreview = document.getElementById('imagePreview');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const uploadForm = document.getElementById('uploadForm');
+        
+        const resultBox = document.getElementById('resultBox');
+        const predictionResult = document.getElementById('predictionResult');
+        const confidenceScore = document.getElementById('confidenceScore');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const errorAlert = document.getElementById('errorAlert');
+
+        // Handle File Selection and Preview
+        imageInput.addEventListener('change', function() {
+            const file = this.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    imagePreview.src = e.target.result;
+                    uploadPlaceholder.classList.add('hidden');
+                    previewContainer.classList.remove('hidden');
+                    analyzeBtn.disabled = false;
+                    
+                    // Reset results on new image load
+                    resultBox.classList.add('hidden');
+                }
+                reader.readAsDataURL(file);
+            } else {
+                uploadPlaceholder.classList.remove('hidden');
+                previewContainer.classList.add('hidden');
+                analyzeBtn.disabled = true;
+            }
+        });
+
+        // Handle Form Submission via AJAX to /predict
+        uploadForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            // UI State update: hide results, show loading
+            resultBox.classList.add('hidden');
+            errorAlert.classList.add('hidden');
+            loadingIndicator.classList.remove('hidden');
+            analyzeBtn.disabled = true;
+            
+            const formData = new FormData();
+            formData.append('file', imageInput.files[0]);
+            
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (data.error) {
+                    showError(data.error);
+                } else {
+                    showSuccess(data.prediction, data.confidence);
+                }
+            } catch (err) {
+                showError("Network error occurred during image prediction.");
+            } finally {
+                loadingIndicator.classList.add('hidden');
+                analyzeBtn.disabled = false;
+            }
+        });
+
+        function showSuccess(prediction, confidence) {
+            document.querySelector('.metrics').style.display = 'flex';
+            errorAlert.classList.add('hidden');
+            
+            predictionResult.textContent = prediction;
+            confidenceScore.textContent = confidence;
+            
+            // Dynamic styling based on Defective/Non-Defective
+            if (prediction === 'Defective') {
+                predictionResult.className = 'metric-value status-fail';
+            } else {
+                predictionResult.className = 'metric-value status-pass';
+            }
+            
+            resultBox.classList.remove('hidden');
+        }
+
+        function showError(message) {
+            document.querySelector('.metrics').style.display = 'none';
+            errorAlert.textContent = message;
+            errorAlert.classList.remove('hidden');
+            resultBox.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
